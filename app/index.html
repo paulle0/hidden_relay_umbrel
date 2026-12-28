@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden Relay</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d5dc, #3a3a44); --muted: light-dark(#666, #a0a0aa);
+    --card: light-dark(#fff, #1f1f26); --accent: #6d4aff; --ok: light-dark(#17803d, #4ade80); --bad: light-dark(#c02626, #f87171); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0 auto; padding: 24px 16px; max-width: 640px; font: 16px/1.5 system-ui, sans-serif; background: light-dark(#f4f4f7, #141419); }
+  h1 { font-size: 24px; margin: 0; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  header, .row { display: flex; gap: 8px; align-items: center; }
+  header { justify-content: space-between; margin-bottom: 16px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  input, textarea { flex: 1; width: 100%; min-width: 0; padding: 8px 10px; font: 14px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
+  textarea { display: block; margin-bottom: 8px; resize: vertical; }
+  button { padding: 8px 16px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  ul { list-style: none; margin: 12px 0 0; padding: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  #message { min-height: 24px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hidden Relay</h1>
+  <button id="logout" hidden>Log out</button>
+</header>
+
+<form id="login" hidden>
+  <section>
+    <h2>Log in</h2>
+    <p>The nsec is the identity of your hidden relay. It is stored on this Umbrel.</p>
+    <div class="row">
+      <input id="nsec" type="password" placeholder="nsec1…" aria-label="nsec" autocomplete="off" required>
+      <button class="primary">Log in</button>
+    </div>
+  </section>
+</form>
+
+<main hidden>
+  <section>
+    <div class="row">
+      <div style="flex:1">
+        <h2 id="status"></h2>
+        <p id="events" style="margin:0"></p>
+      </div>
+      <button id="toggle" class="primary"></button>
+    </div>
+    <ul id="connections"></ul>
+  </section>
+
+  <section>
+    <h2>Address</h2>
+    <p>Use this in other programs to reach your hidden relay. It changes with the rendezvous relays.</p>
+    <div class="row">
+      <input id="nrv" readonly aria-label="nrv address">
+      <button id="copy">Copy</button>
+    </div>
+    <p id="npub" style="margin:12px 0 0; overflow-wrap:anywhere"></p>
+  </section>
+
+  <form id="relaysForm">
+    <section>
+      <h2>Rendezvous relays</h2>
+      <p>One URL per line.</p>
+      <textarea id="relays" rows="3" aria-label="Rendezvous relays" spellcheck="false"></textarea>
+      <button>Save</button>
+    </section>
+  </form>
+
+  <form id="whitelistForm">
+    <section>
+      <h2>White-listed npubs</h2>
+      <p>One npub per line. Only these npubs, and everyone on their follow lists (kind 3 events stored on this hidden relay), get answers.</p>
+      <textarea id="whitelist" rows="5" aria-label="White-listed npubs" placeholder="npub1…" spellcheck="false"></textarea>
+      <button>Save</button>
+    </section>
+  </form>
+</main>
+<div id="message" role="status"></div>
+
+<script>
+const $ = id => document.getElementById(id)
+const lines = id => $(id).value.split(/\s+/).filter(Boolean)
+let running = false
+
+function say(text, bad) {
+  $('message').textContent = text
+  $('message').className = bad ? 'bad' : 'ok'
+}
+
+function render(state) {
+  running = state.running
+  $('login').hidden = !!state.npub
+  document.querySelector('main').hidden = $('logout').hidden = !state.npub
+  $('status').textContent = running ? 'Running' : 'Stopped'
+  $('status').className = running ? 'ok' : ''
+  $('toggle').textContent = running ? 'Stop' : 'Start'
+  $('events').textContent = `${state.events} stored event${state.events === 1 ? '' : 's'}`
+  $('nrv').value = state.nrv ?? ''
+  $('npub').textContent = state.npub ?? ''
+  $('connections').replaceChildren(...state.connections.map(c => {
+    const li = document.createElement('li')
+    li.className = c.connected ? 'ok' : c.error ? 'bad' : ''
+    li.textContent = `${c.url}: ${c.connected ? 'connected' : c.error ?? 'connecting…'}`
+    return li
+  }))
+}
+
+function fillForms(state) {
+  $('relays').value = state.relays.join('\n')
+  $('whitelist').value = state.whitelist.join('\n')
+}
+
+async function api(action, body) {
+  const res = await fetch('api/' + action, body && {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error)
+  render(data)
+  return data
+}
+
+async function run(done, action, body) {
+  try {
+    const state = await api(action, body)
+    say(done)
+    return state
+  } catch (err) {
+    say(err.message, true)
+  }
+}
+
+$('login').onsubmit = async e => {
+  e.preventDefault()
+  if (await run('Logged in', 'login', { nsec: $('nsec').value })) $('nsec').value = ''
+}
+$('logout').onclick = () => {
+  if (confirm('Log out? This stops the relay and removes the nsec from this Umbrel. Stored events are kept.')) run('Logged out', 'logout', {})
+}
+$('toggle').onclick = () => running ? run('Stopped', 'stop', {}) : run('Started', 'start', {})
+$('relaysForm').onsubmit = async e => {
+  e.preventDefault()
+  const state = await run('Rendezvous relays saved', 'relays', { relays: lines('relays') })
+  if (state) $('relays').value = state.relays.join('\n')
+}
+$('whitelistForm').onsubmit = async e => {
+  e.preventDefault()
+  const state = await run('White list saved', 'whitelist', { npubs: lines('whitelist') })
+  if (state) $('whitelist').value = state.whitelist.join('\n')
+}
+$('copy').onclick = () => {
+  // navigator.clipboard is unavailable because Umbrel serves apps over plain http.
+  $('nrv').select()
+  say(document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C to copy')
+}
+
+api('state').then(fillForms).catch(err => say(err.message, true))
+setInterval(() => api('state').catch(() => {}), 3000)
+</script>
+</body>
+</html>

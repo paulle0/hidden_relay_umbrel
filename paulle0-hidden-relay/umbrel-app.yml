@@ -1,0 +1,27 @@
+manifestVersion: 1
+id: paulle0-hidden-relay
+category: social
+name: Hidden Relay
+version: "0.1.0"
+tagline: A private nostr relay without a public address
+description: >-
+  Stores nostr events on your Umbrel and serves them to the people you choose.
+
+
+  The hidden relay needs no open port, domain or Tor. It listens for encrypted
+  requests on public rendezvous relays and sends encrypted responses back the
+  same way. Only white-listed npubs, and the npubs they follow, get answers.
+releaseNotes: ""
+developer: paulle0
+website: https://github.com/paulle0/hidden_relay_nip_rpc
+dependencies: []
+repo: https://github.com/paulle0/hidden_relay_umbrel
+support: https://github.com/paulle0/hidden_relay_umbrel/issues
+port: 24194
+icon: https://raw.githubusercontent.com/paulle0/hidden_relay_umbrel/main/paulle0-hidden-relay/icon.svg
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: paulle0
+submission: https://github.com/paulle0/hidden_relay_umbrel

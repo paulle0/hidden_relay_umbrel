@@ -20,7 +20,8 @@ jobs:
       - run: npm ci && npm test
         working-directory: app
       - id: image
-        run: echo "name=$(sed -n 's/^ *image: //p' paulle0-hidden-relay/docker-compose.yml)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "name=$(sed -n 's/^ *image: //p' paulle0-hidden-relay/docker-compose.yml)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - if: github.ref == 'refs/heads/main'
